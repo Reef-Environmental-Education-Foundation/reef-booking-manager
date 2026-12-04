@@ -15,7 +15,7 @@ window.REEF_CONFIG = {
   WRITES_ENABLED: true,          // master switch. false = dry-run only, no network write ever leaves the page
   // ZZZ test bookings are always writable when WRITES_ENABLED is true. A real booking is writable for a feature only when that flag is true.
   // Only Martha flips these, one at a time, after that feature's test.
-  REAL_WRITES: { edit: false, vendors: true, contract: false },
+  REAL_WRITES: { edit: false, vendors: false, contract: false },
   TEST_PREFIX: "ZZZ",
   PIPELINE_NO_REPLY_DAYS: 45,     // Pipeline screen: flag a sent proposal with no reply when the program is this many days out or fewer
   LIVE_IDLE_MS: 15 * 60 * 1000,   // Live mode drops back to Sandbox after this long with no click, key or input
