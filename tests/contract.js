@@ -14,7 +14,7 @@ function harness(cfgOver, serverRec) {
       if (method === "POST") return R({ records: [{ id: "recLOG" }] });
       return R({}, 404); } };
   vm.createContext(ctx);
-  for (const fl of ["config", "mode", "adapter-airtable", "edits", "contract"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
+  for (const fl of ["config", "mode", "gate", "adapter-airtable", "edits", "contract"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
   const w = ctx.window; Object.assign(w.REEF_CONFIG, cfgOver || {});
   const h = { w, calls, scopes: ["data.records:read", "data.records:write"], set rec(r) { rec = r; }, get rec() { return rec },
     writes: () => calls.filter(c => c.method === "PATCH"), logs: () => calls.filter(c => c.method === "POST" && !/listRecords/.test(c.url)) };

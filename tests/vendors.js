@@ -5,7 +5,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(
 function load(over) {
   const ctx = { console, window: {}, setTimeout, clearTimeout, setInterval, clearInterval, fetch: async () => { throw new Error("no network in unit tests"); } };
   vm.createContext(ctx);
-  for (const f of ["config", "mode", "adapter-airtable", "pricing", "edits", "vendors"]) vm.runInContext(fs.readFileSync(path.join(root, "js", f + ".js"), "utf8"), ctx);
+  for (const f of ["config", "mode", "gate", "adapter-airtable", "pricing", "edits", "vendors"]) vm.runInContext(fs.readFileSync(path.join(root, "js", f + ".js"), "utf8"), ctx);
   if (over) Object.assign(ctx.window.REEF_CONFIG, over); return ctx.window;
 }
 const w = load(), V = w.ReefVendors, C = w.REEF_CONFIG, F = C.F;
@@ -161,7 +161,7 @@ function harness(cfgOver) {
       if (method === "POST") return st.failLog ? Rr({ error: { type: "INVALID", message: "log boom" } }, 422) : Rr({ records: [{ id: "recLOG" }] });
       return Rr({}, 404); } };
   vm.createContext(ctx);
-  for (const fl of ["config", "mode", "adapter-airtable", "pricing", "edits", "vendors"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
+  for (const fl of ["config", "mode", "gate", "adapter-airtable", "pricing", "edits", "vendors"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
   const hw = ctx.window; if (cfgOver) Object.assign(hw.REEF_CONFIG, cfgOver);
   const hi = hw.ReefVendors.index({ rates: FX.rates, vendors: FX.vendors, activities: FX.activities });
   const set = (links, extra) => { const raw = Object.assign({ [F.name]: "ZZZ Gate", [F.arrival]: "2027-05-01", [F.students]: 20, [F.chaps]: 5, [F.boatTrips]: 2, [F.approved]: false, [F.propVer]: 1, [F.modified]: "2026-11-02T00:00:00.000Z", [F.pricingRates]: links }, extra || {}); st.rec = { id: "recZZZ0000000001", fields: Object.assign({}, raw) }; return { id: st.rec.id, raw, actNames: ["Boat Snorkel"] }; };
@@ -171,7 +171,7 @@ function harness(cfgOver) {
 }
 const rejects = async (fn, re) => { try { await fn(); return false; } catch (e) { return re.test(e.message); } };
 const LIVE = (o) => Object.assign({ mode: "live", confirmed: true, reason: "Vendor sheet received for 2027", user: "rose@example.org" }, o);
-const gate = async (label, re, o) => { o = o || {}; const g = harness(Object.assign({ WRITES_ENABLED: true, WRITES_TEST_RECORDS_ONLY: true }, o.cfg)); const b = g.set(["recR8", "recR10"], o.extra && o.extra.raw); if (o.name) { b.raw[g.hw.REEF_CONFIG.F.name] = o.name; g.st.rec.fields[g.hw.REEF_CONFIG.F.name] = o.name; }
+const gate = async (label, re, o) => { o = o || {}; const g = harness(Object.assign({ WRITES_ENABLED: true }, o.cfg)); const b = g.set(["recR8", "recR10"], o.extra && o.extra.raw); if (o.name) { b.raw[g.hw.REEF_CONFIG.F.name] = o.name; g.st.rec.fields[g.hw.REEF_CONFIG.F.name] = o.name; }
   await g.goLive(); const pl = g.plan(b, o.choices || { snorkel: "recVA|pp" }, o.counts); if (o.setup) await o.setup(g, b, pl);
   const r = await rejects(() => g.hw.ReefVendors.commit(b, o.plan ? o.plan(pl) : pl, LIVE(o.opts)), re); ok(r && g.writes().length === 0, "commit gate: " + label + " throws and sends no write"); };
 {

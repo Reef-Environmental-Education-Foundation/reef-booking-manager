@@ -32,6 +32,7 @@
   const cur = () => S.bookings.find(b => b.id === S.bid);
   const isDone = b => /complet|cancel|lost|declin/i.test(txt(b.g("status")) || "");
   const isTest = b => String(b.g("name") || "").startsWith(C.TEST_PREFIX);
+  const REAL_NOTICE = '<div class="warnred" id="realNotice">This is a real booking. Saving changes it in Airtable.</div>';
   const internal = html => S.role === "rose" ? html : "";
 
   function flags(b) {
@@ -129,7 +130,7 @@
     const b = cur(); if (!b) return list();
     const fn = { overview, budget, margin: marginTab, vendors, program, comms, ready, contract, edit }[S.tab] || overview;
     const fl = flags(b);
-    return `<h2>${esc(b.g("name"))}</h2><p class="lead">${esc(b.g("org") || "")} · ${chip("plan", txt(b.g("status")) || "—")} · <a class="lnk" target="_blank" rel="noopener" href="${atUrl(C.T.bookings, b.id)}">Open in Airtable</a></p>
+    return `<h2>${esc(b.g("name"))} ${isTest(b) ? chip("notb", "TEST") : chip("fix", "REAL")}</h2><p class="lead">${esc(b.g("org") || "")} · ${chip("plan", txt(b.g("status")) || "—")} · <a class="lnk" target="_blank" rel="noopener" href="${atUrl(C.T.bookings, b.id)}">Open in Airtable</a></p>
       ${fl.map(f => `<div class="warn">${esc(f[1])}</div>`).join("")}${fn(b)}`;
   }
   const field = (k, v) => `<div class="field"><span class="k">${esc(k)}</span><span class="v">${v === "" || v == null ? "—" : v}</span></div>`;
@@ -343,6 +344,7 @@
       ${cap.items.filter(i => i.level === "amber").length ? `<h4>Capacity warnings <span class="note">(they do not block saving)</span></h4>${cap.items.filter(i => i.level === "amber").map(i => `<div class="vr-amberbox">⚠ ${esc(i.text)}</div>`).join("")}` : ""}
       <h4>What happens next</h4>${p.warnings.length ? p.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join("") : '<div class="note">No approval effects expected. It saves to Airtable and is logged in the Communications Log. Nothing is sent to a vendor or a school.</div>'}
       <label class="ctl" for="cfReason"><b>Reason for this change (required, at least ${E.MIN_REASON} characters)</b></label><textarea id="cfReason" rows="2" placeholder="e.g. Vendor sheet received, booked Alpha for the boat snorkel" aria-describedby="cfCount"></textarea><div class="note" id="cfCount">0 characters (${E.MIN_REASON} more needed)</div>
+      ${p.acks.some(a => a.id === "real") ? REAL_NOTICE : ""}
       ${p.acks.map(a => `<label class="chk"><input type="checkbox" class="vrAck" data-id="${esc(a.id)}"> ${esc(a.label)}</label>`).join("")}
       <div id="cfErr" class="warnred" role="alert" hidden></div></div>
       <div class="dlg-foot"><button class="btn alt" type="button" id="cfCancel">Cancel</button><button class="btn live" type="button" id="cfSave" disabled>Save live change</button></div>`;
@@ -504,21 +506,23 @@
       ${cs.hasDraft ? "<li><b>The earlier unsent draft is deleted and rebuilt</b> with the latest details.</li>" : ""}
       <li>#oxp-bookings is notified (tagging Rose and Martha). <b>Nothing is sent to the school.</b> You review the draft in Zoho Sign and click Send yourself.</li></ul>
       ${cs.hasDraft ? '<label class="chk"><input type="checkbox" id="cfAck"> I understand each click rebuilds the unsent draft</label>' : ""}
+      ${cs.realAck ? `${REAL_NOTICE}<label class="chk"><input type="checkbox" id="cfReal"> ${esc(window.ReefGate.REAL_LABEL)}</label>` : ""}
       <div id="cfErr" class="warnred" role="alert" hidden></div></div>
-      <div class="dlg-foot"><button class="btn alt" type="button" id="cfCancel">Cancel</button><button class="btn live" type="button" id="cfSave" ${cs.hasDraft ? "disabled" : ""}>${esc(cs.label)}</button></div>`;
-    const ack = $("cfAck"), go = $("cfSave"); if (ack) ack.onchange = () => { go.disabled = !ack.checked; };
+      <div class="dlg-foot"><button class="btn alt" type="button" id="cfCancel">Cancel</button><button class="btn live" type="button" id="cfSave" ${cs.hasDraft || cs.realAck ? "disabled" : ""}>${esc(cs.label)}</button></div>`;
+    const ack = $("cfAck"), real = $("cfReal"), go = $("cfSave"); const ready = () => { go.disabled = !!((ack && !ack.checked) || (real && !real.checked)); }; if (ack) ack.onchange = ready; if (real) real.onchange = ready;
     $("cfCancel").onclick = () => dlg.close();
     go.onclick = async () => {
       if (go.disabled) return; go.disabled = true; $("cfCancel").disabled = true; go.textContent = "Requesting...";
-      try { dlg.close(); await doContract(b); } catch (e) { /* doContract reports on screen */ }
+      const realAck = !!(real && real.checked);
+      try { dlg.close(); await doContract(b, realAck); } catch (e) { /* doContract reports on screen */ }
     };
     dlg.showModal();
   }
-  async function doContract(b) {
+  async function doContract(b, realAck) {
     const bid = b.id, paint = () => { if (S.view === "booking" && S.bid === bid && S.tab === "contract") { const el = $("cdPanel"); if (el) { el.outerHTML = contractPanel(cur()); wireContract(); } } };
     S.cd[bid] = { phase: "waiting" }; paint();
     let req;
-    try { req = await K.request(b, { confirmed: true, user: (S.caps || {}).user }); }
+    try { req = await K.request(b, { confirmed: true, realAck, user: (S.caps || {}).user }); }
     catch (e) { S.cd[bid] = { phase: "done", error: e.message }; paint(); return; }
     try { replaceBooking(await D.getBooking(bid)); } catch (e) {}
     S.cd[bid] = { phase: "waiting" }; paint();
@@ -661,27 +665,28 @@
       <h4>What happens next</h4>${p.warnings.length ? p.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join("") : '<div class="note">No approval or schedule effects expected. It saves to Airtable and is logged in the Communications Log.</div>'}
       <label class="ctl" for="cfReason"><b>Reason for this change (required, at least ${E.MIN_REASON} characters)</b></label><textarea id="cfReason" rows="2" placeholder="e.g. School emailed: 3 more students" aria-describedby="cfCount"></textarea><div class="note" id="cfCount">0 characters (${E.MIN_REASON} more needed)</div>
       ${p.ack.needed ? `<label class="chk"><input type="checkbox" id="cfAck"> ${esc(p.ack.label)}</label>` : ""}
+      ${p.realAck ? `${REAL_NOTICE}<label class="chk"><input type="checkbox" id="cfReal"> ${esc(window.ReefGate.REAL_LABEL)}</label>` : ""}
       <div id="cfErr" class="warnred" role="alert" hidden></div></div>
       <div class="dlg-foot"><button class="btn alt" type="button" id="cfCancel">Cancel</button><button class="btn live" type="button" id="cfSave" disabled>Save live change</button></div>`;
     dlg.setAttribute("aria-labelledby", "cfTitle");
-    const reason = $("cfReason"), ack = $("cfAck"), save = $("cfSave");
-    const ready = () => { const n = reason.value.trim().length; $("cfCount").textContent = n >= E.MIN_REASON ? n + " characters" : n + " characters (" + (E.MIN_REASON - n) + " more needed)"; save.disabled = S.saving || n < E.MIN_REASON || (p.ack.needed && !ack.checked); };
-    reason.oninput = ready; if (ack) ack.onchange = ready;
+    const reason = $("cfReason"), ack = $("cfAck"), real = $("cfReal"), save = $("cfSave");
+    const ready = () => { const n = reason.value.trim().length; $("cfCount").textContent = n >= E.MIN_REASON ? n + " characters" : n + " characters (" + (E.MIN_REASON - n) + " more needed)"; save.disabled = S.saving || n < E.MIN_REASON || (p.ack.needed && !ack.checked) || (p.realAck && !real.checked); };
+    reason.oninput = ready; if (ack) ack.onchange = ready; if (real) real.onchange = ready;
     $("cfCancel").onclick = () => dlg.close();
     dlg.oncancel = e => { if (S.saving) e.preventDefault(); };
     save.onclick = async () => {
       if (S.saving || save.disabled) return;
       S.saving = true; save.disabled = true; save.textContent = "Saving..."; $("cfCancel").disabled = true; $("cfErr").hidden = true;
-      try { await doSave(b, p, imp, reason.value.trim()); dlg.close(); }
+      try { await doSave(b, p, imp, reason.value.trim(), !!(real && real.checked)); dlg.close(); }
       catch (e) { S.saving = false; $("cfErr").textContent = "Not saved: " + e.message; $("cfErr").hidden = false; save.textContent = "Save live change"; $("cfCancel").disabled = false; ready(); }
     };
     dlg.showModal(); reason.focus();
   }
 
   /* Save, then verify instead of assuming: re-read, wait for Airtable's formulas and the guardrail, compare with what was predicted. */
-  async function doSave(b, p, imp, reason) {
+  async function doSave(b, p, imp, reason, realAck) {
     const bid = b.id, name = b.g("name"), rows = p.diff.map(d => ({ label: d.label, before: d.before, after: d.after }));
-    const res = await E.commit(b, p, { mode: "live", confirmed: true, reason, user: (S.caps || {}).user });   // throws before anything is sent unless every gate passes
+    const res = await E.commit(b, p, { mode: "live", confirmed: true, reason, realAck, user: (S.caps || {}).user });   // throws before anything is sent unless every gate passes
     S.savedAt = Date.now(); S.saving = false;
     delete S.drafts[bid]; S.recent.unshift({ name, rows, reason, at: new Date() }); S.result[bid] = { res, p, v: null };
     try { replaceBooking(await D.getBooking(bid)); } catch (e) { /* the verify loop below reads again */ }
@@ -753,7 +758,8 @@
       <p><b>What this is.</b> One workspace for bookings, pricing, vendors, program and next steps, reading live from Airtable.</p>
       <p><b>What works now.</b> Search and open every booking, see full details, the price breakdown and history, scenarios (nothing saved), vendors and rates, schedule, communications, checklist, contract dates, and the Edit tab.</p>
       <p><b>Sandbox and Live.</b> The app always opens in <b>Sandbox</b> (blue bar): nothing is saved, Check price only shows what a change would do. <b>Live</b> (red bar) saves to Airtable, but only after you press Review change, read the confirmation box and give a reason. Live switches itself off after 15 minutes idle. Editable: student and chaperone counts, arrival and departure dates, notes and follow-up. Prices, vendors, sessions, buses, boat trips and contacts stay read-only. Every live save is logged in the Communications Log under your name. Nothing is ever sent to a school from here; publishing is a separate step.</p>
-      <p><b>What does not work yet.</b> Live saving is off until Martha switches it on (the Live button says so). Creating bookings, activity swaps and saving vendor quotes are not built.</p>
+      <p id="switchStatus"><b>Real bookings.</b> ${Object.keys(window.ReefGate.LABEL).map(k => esc(window.ReefGate.LABEL[k]) + ": " + (C.WRITES_ENABLED && window.ReefGate.isOpen(k) ? "<b>open</b>" : "test records only")).join(" · ")}. A real booking also needs the extra 'right booking' tick.</p>
+      <p><b>What does not work yet.</b> Creating bookings, activity swaps and saving vendor quotes are not built.</p>
       <p><b>Your token.</b> Stays in this browser tab. Disconnect clears it. If you see a 401 or 403, the token is missing the <i>data.records:read</i> scope or this base.</p>
       <p><b>Staff view vs Pricing view.</b> A display setting. Anyone with a token can read the whole base. Real separation needs separate tokens/accounts or a server.</p>
       <p><b>Troubleshooting.</b> 401: token wrong or expired. 403/404: no access to the base. 429: Airtable is rate limiting; wait a moment and Refresh.</p>`;

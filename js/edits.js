@@ -2,7 +2,7 @@
    Controls: 1) whitelist of editable fields (config EDITABLE), never formulas; 2) per-field validation; 3) concurrency check
    (record unchanged since the user started editing); 4) approval-impact warnings from the live guardrail's watched-field list;
    5) a required reason and an explicit confirmation; 6) change log row in the Communications Log (writeChangeLog, one function so a
-   dedicated table can replace it later); 7) master switches WRITES_ENABLED and WRITES_TEST_RECORDS_ONLY; 8) Live mode.
+   dedicated table can replace it later); 7) switches WRITES_ENABLED and REAL_WRITES (js/gate.js); 8) Live mode.
    plan() never writes. commit() throws unless every gate passes. */
 window.ReefEdits = (function () {
   const C = window.REEF_CONFIG;
@@ -61,12 +61,11 @@ window.ReefEdits = (function () {
     // the person must tick one box when the change un-approves or touches terms the school already accepted
     const ack = unapproves ? { needed: true, label: "I understand this un-approves the proposal" }
       : (accepted && touchesWatched ? { needed: true, label: "I understand the school already accepted v" + acceptedVer + " and these terms are changing" } : { needed: false, label: "" });
-    const test = String(booking.raw[C.F.name] || "").startsWith(C.TEST_PREFIX);
-    const writeBlockedBy = !C.WRITES_ENABLED ? "Live editing is not switched on yet" : (C.WRITES_TEST_RECORDS_ONLY && !test ? "Only " + C.TEST_PREFIX + " test records may be saved live right now" : null);
+    const gate = window.ReefGate.check("edit", booking.raw[C.F.name]), test = gate.isTest, writeBlockedBy = gate.reason;
     return {
       ok: Object.keys(errors).length === 0 && diff.length > 0, errors, diff, fields, warnings, touchesWatched, approved, accepted, acceptedVer: accepted ? acceptedVer : null,
       headcountChanged, datesChanged, customerFacingChanged, ack, propVer, propVerKnown: booking.raw[C.F.propVer] != null, predicted: { approved: unapproves ? false : approved, propVer: unapproves ? propVer + 1 : propVer },
-      isTestRecord: test, writeBlockedBy, baseModified: opts.baseModified !== undefined ? opts.baseModified : (booking.raw[C.F.modified] || null)
+      isTestRecord: test, realAck: gate.isReal, writeBlockedBy, baseModified: opts.baseModified !== undefined ? opts.baseModified : (booking.raw[C.F.modified] || null)
     };
   }
 
@@ -94,12 +93,14 @@ window.ReefEdits = (function () {
     if (o.confirmed !== true) throw new Error("The change was not confirmed.");
     if (String(o.reason || "").trim().length < MIN_REASON) throw new Error("A reason of at least " + MIN_REASON + " characters is required.");
     if (!p || !p.ok) throw new Error("Plan is not valid");
-    if (!C.WRITES_ENABLED) throw new Error("Live editing is not switched on yet (writes are disabled in this build).");
-    if (C.WRITES_TEST_RECORDS_ONLY && !String(booking.raw[C.F.name] || "").startsWith(C.TEST_PREFIX)) throw new Error("Only " + C.TEST_PREFIX + " test records may be saved live right now.");
+    const gate = window.ReefGate.check("edit", booking.raw[C.F.name]);
+    if (!gate.ok) throw new Error(gate.reason + ".");
+    if (gate.isReal && o.realAck !== true) throw new Error("Tick the box confirming this is the right booking.");
     const caps = D.hasToken() ? D.capabilities() : null;
     if (!caps || caps.canWrite === false) throw new Error("Your token cannot write. Ask Martha for a write token.");
     const fresh = await D.getBooking(booking.id);
     if (!fresh || (fresh.fields[C.F.modified] || null) !== p.baseModified) throw new Error("Someone changed this booking since you opened it. Reload and re-apply.");
+    if (window.ReefGate.isTest(booking.raw[C.F.name]) && !window.ReefGate.check("edit", fresh.fields[C.F.name]).ok) throw new Error("This booking is no longer a test record. Reload and re-apply.");
     await D._patch(C.T.bookings, booking.id, p.fields);   // only the changed fields, one request. If this throws nothing else runs.
     const user = o.user || caps.user, res = { saved: true, logOk: true, logError: null, log: buildLog(p, { reason: o.reason, user }) };
     try { await writeChangeLog(booking, p, { reason: o.reason, user }); }
