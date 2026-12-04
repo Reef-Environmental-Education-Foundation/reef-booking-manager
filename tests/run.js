@@ -26,7 +26,7 @@ tbl[T.comms] = [mk("recC1", { fld0yV06EMb364wDo: ["recAAAAAAAAAAAAA1"], fldyfBpg
 tbl[T.checklist] = [mk("recK1", { fldl9U7R5wd51QTCQ: ["recAAAAAAAAAAAAA1"], fld0QmKxGP1qn0S1C: "Roster", fldyIZDGmyfULPD8x: true })];
 tbl["tbluKC2sTvtaypK7W"] = [mk("recV1", { fld9shgPkcovzaeqY: ["recAAAAAAAAAAAAA2"], fldo9lLqOFJTBtgUt: 1, fldoYWMVJkbBK1dFd: 8500, fldxWZsJpLZHTyMCI: 60, fldUBjgPZLoTjDglV: "2027-03-17", fldkBodBHe3GJHsf5: "2026-10-01T12:00:00.000Z" })];
 const log = []; let writeAttempts = 0;
-const serve = liveCfg => http.createServer((q, r) => { const p = path.join(root, q.url === "/" ? "index.html" : q.url.split("?")[0]); fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { if (p.endsWith("js/config.js")) d = Buffer.from(String(d).replace(/WRITES_ENABLED:\s*(true|false)/, "WRITES_ENABLED: " + !!liveCfg)); r.writeHead(200, { "Content-Type": p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : "text/html" }); r.end(d); } }); });
+const serve = liveCfg => http.createServer((q, r) => { const p = path.join(root, q.url === "/" ? "index.html" : q.url.split("?")[0]); fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { if (p.endsWith("js/config.js")) d = Buffer.from(String(d).replace(/edit: true, vendors: true/, "edit: false, vendors: false").replace(/WRITES_ENABLED:\s*(true|false)/, "WRITES_ENABLED: " + !!liveCfg)); r.writeHead(200, { "Content-Type": p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : "text/html" }); r.end(d); } }); });
 const srvLive = serve(true);
 const srv = serve(false);   // writes-off build: forces WRITES_ENABLED false so the Sandbox/disabled-switch behaviour is still tested now that main ships it true
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? "PASS " : "FAIL ") + m); };
@@ -47,7 +47,7 @@ function harness(cfgOver) {
       return R({}, 404); } };
   vm.createContext(ctx);
   for (const fl of ["config", "mode", "gate", "adapter-airtable", "edits"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
-  const w = ctx.window; if (cfgOver) Object.assign(w.REEF_CONFIG, cfgOver);
+  const w = ctx.window; w.REEF_CONFIG.REAL_WRITES = { edit: false, vendors: false, contract: false }; if (cfgOver) Object.assign(w.REEF_CONFIG, cfgOver);
   const F = w.REEF_CONFIG.F;
   const raw = (name, extra) => Object.assign({ [F.name]: name, [F.students]: 90, [F.chaps]: 14, [F.arrival]: "2027-04-15", [F.departure]: "2027-04-16", [F.approved]: false, [F.propVer]: 3, [F.modified]: "2026-11-01T10:00:00.000Z" }, extra || {});
   const set = (name, extra) => { const r = raw(name, extra); st.rec = { id: "recZZZ0000000001", fields: Object.assign({}, r) }; return { id: st.rec.id, raw: r }; };
@@ -61,7 +61,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
 
 async function unitTests() {
   const cfgText = fs.readFileSync(path.join(root, "js/config.js"), "utf8"), modeText = fs.readFileSync(path.join(root, "js/mode.js"), "utf8");
-  ok(/WRITES_ENABLED:\s*(true|false)/.test(cfgText) && /REAL_WRITES: \{ edit: false, vendors: false, contract: false \}/.test(cfgText), "ships with WRITES_ENABLED a boolean and WRITES_TEST_RECORDS_ONLY true");
+  ok(/WRITES_ENABLED:\s*(true|false)/.test(cfgText) && /REAL_WRITES: \{ edit: true, vendors: true, contract: false \}/.test(cfgText), "ships with WRITES_ENABLED a boolean and shipped REAL_WRITES as approved");
   ok(!/localStorage|sessionStorage/.test(modeText), "mode is never persisted (mode.js uses no browser storage)");
   ok(contrast("#ffffff", "#0b4a85") >= 4.5 && contrast("#ffffff", "#a31a12") >= 4.5, "banner colours meet WCAG AA contrast (white on blue " + contrast("#ffffff", "#0b4a85").toFixed(1) + ":1, on red " + contrast("#ffffff", "#a31a12").toFixed(1) + ":1)");
   const cssText = fs.readFileSync(path.join(root, "css/app.css"), "utf8"); ok(/#0b4a85/.test(cssText) && /#a31a12/.test(cssText), "banner colours in the stylesheet are the ones contrast-checked");

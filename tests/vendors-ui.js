@@ -25,7 +25,7 @@ const tbl = {}; Object.keys(T).forEach(k => tbl[T[k]] = []);
 tbl[T.bookings] = bookings; tbl[T.vendors] = FX.vendors; tbl[T.activities] = FX.activities; tbl[T.rates] = baseRates.concat(FX.rates);
 let patches = [], posts = [], reqs = [], afterPatch = null;
 const serve = (writes, testOnly) => http.createServer((q, r) => { const p = path.join(root, q.url === "/" ? "index.html" : q.url.split("?")[0]); fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); } else {
-  if (p.endsWith("js/config.js")) d = Buffer.from(String(d).replace(/WRITES_ENABLED:\s*(true|false)/, "WRITES_ENABLED: " + !!writes).replace(/vendors: false/, "vendors: " + !testOnly));
+  if (p.endsWith("js/config.js")) d = Buffer.from(String(d).replace(/WRITES_ENABLED:\s*(true|false)/, "WRITES_ENABLED: " + !!writes).replace(/vendors: (true|false)/, "vendors: " + !testOnly));
   r.writeHead(200, { "Content-Type": p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : "text/html" }); r.end(d); } }); });
 const srv = serve(true, true), srvOpen = serve(true, false), srvOff = serve(false, true);
 async function mock(pg) {
@@ -181,7 +181,7 @@ const live = async pg => { await pg.click("#mbLive"); await pg.click("#lvGo"); a
   patches.length = 0; posts.length = 0;
   // real booking, test-only ON: blocked with the reason
   pg = await open(br, url); await goTab(pg, ID.REAL); await live(pg); await goTab(pg, ID.REAL); await pg.selectOption("#vr_snorkel", "recVA|pp");
-  ok(await pg.isDisabled("#vrReview") && /Only ZZZ test records may be saved live right now/.test(await text(pg, "#vrBlock")), "REAL_WRITES: a real booking cannot be saved live while vendors is false");
+  ok(await pg.isDisabled("#vrReview") && /Only ZZZ test records may be saved live right now/.test(await text(pg, "#vrBlock")), "REAL_WRITES: a real booking cannot be saved live when vendors is switched off");
   await pg.close();
   // real booking, vendors OPEN (served copy of config only): Pending needs the acknowledgment
   pg = await open(br, urlOpen); await goTab(pg, ID.REAL); await live(pg); await goTab(pg, ID.REAL); await pg.selectOption("#vr_snorkel", "recVA|pp"); dg = await review(pg); await pg.fill("#cfReason", "Test: pending rate on a real booking");
@@ -203,7 +203,7 @@ const live = async pg => { await pg.click("#mbLive"); await pg.click("#lvGo"); a
   ok(await pg.evaluate(async () => { try { await ReefData._patch("tbl", "rec", {}); return false; } catch (e) { return /disabled|Not in Live/.test(e.message); } }), "writes-off build: the adapter write path still refuses");
   await pg.close();
   const cfgText = fs.readFileSync(path.join(root, "js/config.js"), "utf8");
-  ok(/REAL_WRITES: \{ edit: false, vendors: false, contract: false \}/.test(cfgText) && !/EDITABLE:[\s\S]*pricingRates/.test(cfgText.split("EDIT_GROUPS")[0].split("EDITABLE:")[1] || ""), "config: WRITES_TEST_RECORDS_ONLY still true; Pricing Rates is not in EDITABLE");
+  ok(/REAL_WRITES: \{ edit: true, vendors: true, contract: false \}/.test(cfgText) && !/EDITABLE:[\s\S]*pricingRates/.test(cfgText.split("EDIT_GROUPS")[0].split("EDITABLE:")[1] || ""), "config: contract still closed for real bookings; Pricing Rates is not in EDITABLE");
   // ==== END OF STAGES ====
   await br.close(); srv.close(); srvOpen.close(); srvOff.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
