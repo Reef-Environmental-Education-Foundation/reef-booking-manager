@@ -4,7 +4,7 @@
    "Contract Draft - Create on school approval, refresh until sent" does the rest (builds or rebuilds the UNSENT draft in Zoho Sign,
    writes Sign Draft Result and Sign Request ID, unticks the box, posts to #oxp-bookings). This app never talks to Zoho,
    never holds a Zoho token, never sends anything, and never writes any other field.
-   Same gates as ReefEdits.commit: Live mode, explicit confirmation, WRITES_ENABLED, ZZZ-only switch, write-capable token. */
+   Same gates as ReefEdits.commit: Live mode, explicit confirmation, WRITES_ENABLED and REAL_WRITES.contract (js/gate.js), write-capable token. */
 window.ReefContract = (function () {
   const C = window.REEF_CONFIG, F = C.F;
   const ACTION_FIELDS = ["signBox"];   // the whole write allowlist for this feature. Money, approval, Proposal Version and Contract Status are NOT here.
@@ -36,10 +36,9 @@ window.ReefContract = (function () {
     if (locked) blockedBy = "The contract is marked " + status + ". It cannot be created or rebuilt from here. If the booking changed after sending, Rose decides in Zoho Sign whether to recall and re-send.";
     else if (check !== "OK") blockedBy = "Contract Check says: " + (check || "not available") + ". Fix the booking in Airtable first.";
     else if (box) blockedBy = "A draft request is already running (the Create Sign Draft box is still ticked). Wait for the result.";
-    const test = name.startsWith(C.TEST_PREFIX);
-    const writeBlockedBy = !C.WRITES_ENABLED ? "Live editing is not switched on yet" : (C.WRITES_TEST_RECORDS_ONLY && !test ? "Only " + C.TEST_PREFIX + " test records may be used live right now" : null);
+    const gate = window.ReefGate.check("contract", name), test = gate.isTest, writeBlockedBy = gate.reason;
     return { status, locked, check, checkOk: check === "OK", reqId, hasDraft: !!reqId, box, result: res, resultRaw: String(raw[F.signResult] || ""), outcome: outcome(res.text),
-      blockedBy, writeBlockedBy, isTestRecord: test, label: reqId ? "Refresh contract draft" : "Create contract draft" };
+      blockedBy, writeBlockedBy, isTestRecord: test, realAck: gate.isReal, label: reqId ? "Refresh contract draft" : "Create contract draft" };
   }
 
   /* Every gate must pass or it throws before anything is sent. Returns {requested, prior, logOk, logError}. */
@@ -47,14 +46,16 @@ window.ReefContract = (function () {
     o = o || {}; const D = window.ReefData, M = window.ReefMode;
     if (!M || !M.isLive()) throw new Error("Not in Live mode: nothing is saved from Sandbox.");
     if (o.confirmed !== true) throw new Error("The request was not confirmed.");
-    if (!C.WRITES_ENABLED) throw new Error("Live editing is not switched on yet (writes are disabled in this build).");
-    if (C.WRITES_TEST_RECORDS_ONLY && !String(booking.raw[F.name] || "").startsWith(C.TEST_PREFIX)) throw new Error("Only " + C.TEST_PREFIX + " test records may be used live right now.");
+    const gate = window.ReefGate.check("contract", booking.raw[F.name]);
+    if (!gate.ok) throw new Error(gate.reason + ".");
+    if (gate.isReal && o.realAck !== true) throw new Error("Tick the box confirming this is the right booking.");
     const caps = D.hasToken() ? D.capabilities() : null;
     if (!caps || caps.canWrite === false) throw new Error("Your token cannot write. Ask Martha for a write token.");
     const fresh = await D.getBooking(booking.id);              // decide from Airtable's current values, not from what the page loaded
     if (!fresh) throw new Error("Could not re-read the booking.");
     const s = state({ raw: fresh.fields });
     if (s.blockedBy) throw new Error(s.blockedBy);
+    if (window.ReefGate.isTest(booking.raw[F.name]) && !window.ReefGate.check("contract", fresh.fields[F.name]).ok) throw new Error("This booking is no longer a test record. Reload and try again.");
     const fields = { [F.signBox]: true };
     if (Object.keys(fields).some(k => !ACTION_FIELDS.some(a => F[a] === k))) throw new Error("Internal error: field not on the contract allowlist.");
     await D._patch(C.T.bookings, booking.id, fields);          // the one write. If this throws nothing else runs.

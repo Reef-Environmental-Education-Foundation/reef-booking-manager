@@ -46,7 +46,7 @@ function harness(cfgOver) {
       if (method === "POST") return st.failLog ? R({ error: { type: "INVALID", message: "log boom" } }, 422) : R({ records: [{ id: "recLOG" }] });
       return R({}, 404); } };
   vm.createContext(ctx);
-  for (const fl of ["config", "mode", "adapter-airtable", "edits"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
+  for (const fl of ["config", "mode", "gate", "adapter-airtable", "edits"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
   const w = ctx.window; if (cfgOver) Object.assign(w.REEF_CONFIG, cfgOver);
   const F = w.REEF_CONFIG.F;
   const raw = (name, extra) => Object.assign({ [F.name]: name, [F.students]: 90, [F.chaps]: 14, [F.arrival]: "2027-04-15", [F.departure]: "2027-04-16", [F.approved]: false, [F.propVer]: 3, [F.modified]: "2026-11-01T10:00:00.000Z" }, extra || {});
@@ -61,7 +61,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
 
 async function unitTests() {
   const cfgText = fs.readFileSync(path.join(root, "js/config.js"), "utf8"), modeText = fs.readFileSync(path.join(root, "js/mode.js"), "utf8");
-  ok(/WRITES_ENABLED:\s*(true|false)/.test(cfgText) && /WRITES_TEST_RECORDS_ONLY:\s*true/.test(cfgText), "ships with WRITES_ENABLED a boolean and WRITES_TEST_RECORDS_ONLY true");
+  ok(/WRITES_ENABLED:\s*(true|false)/.test(cfgText) && /REAL_WRITES: \{ edit: false, vendors: false, contract: false \}/.test(cfgText), "ships with WRITES_ENABLED a boolean and WRITES_TEST_RECORDS_ONLY true");
   ok(!/localStorage|sessionStorage/.test(modeText), "mode is never persisted (mode.js uses no browser storage)");
   ok(contrast("#ffffff", "#0b4a85") >= 4.5 && contrast("#ffffff", "#a31a12") >= 4.5, "banner colours meet WCAG AA contrast (white on blue " + contrast("#ffffff", "#0b4a85").toFixed(1) + ":1, on red " + contrast("#ffffff", "#a31a12").toFixed(1) + ":1)");
   const cssText = fs.readFileSync(path.join(root, "css/app.css"), "utf8"); ok(/#0b4a85/.test(cssText) && /#a31a12/.test(cssText), "banner colours in the stylesheet are the ones contrast-checked");
@@ -85,7 +85,7 @@ async function unitTests() {
   const sbx = [await throwsMsg(() => h.E().commit(bk, pl, { mode: "live", confirmed: true, reason: "School emailed: 5 more", user: "a@b.c" }), /Not in Live mode/), await throwsMsg(() => h.E().commit(bk, pl, { mode: "sandbox", confirmed: true, reason: "School emailed: 5 more" }), /Not in Live mode/), await throwsMsg(() => h.D()._patch(h.w.REEF_CONFIG.T.bookings, bk.id, pl.fields), /Not in Live mode/), await throwsMsg(() => h.D()._create(h.w.REEF_CONFIG.T.comms, {}), /Not in Live mode/)];
   ok(sbx.every(Boolean) && h.writes().length === 0, "sandbox: commit, _patch and _create all refuse; zero PATCH/POST-create fetch calls even with writes enabled and a write token");
   // ---- commit gates: each throws and sends nothing ----
-  const gate = async (label, re, o) => { o = o || {}; const g = harness({ WRITES_ENABLED: true, WRITES_TEST_RECORDS_ONLY: true }); const b = g.set(o.name || "ZZZ Gate"); await g.goLive();
+  const gate = async (label, re, o) => { o = o || {}; const g = harness({ WRITES_ENABLED: true }); const b = g.set(o.name || "ZZZ Gate"); await g.goLive();
     const p = g.E().plan(b, o.changes || { students: "95" }); if (o.setup) await o.setup(g);
     const res = await throwsMsg(() => g.E().commit(b, p, Object.assign({ mode: "live", confirmed: true, reason: "School emailed: 5 more", user: "rose@example.org" }, o.opts)), re);
     ok(res && g.writes().length === 0, "commit gate: " + label + " throws and sends no write"); };
@@ -394,7 +394,7 @@ async function liveBrowserTests(br) {
   bookings.find(b => b.id === BEN).fields[f.name] = "Synthetic Reef School - auto"; await pg.waitForFunction(() => /auto/.test(document.querySelector("#main h2").textContent), null, { timeout: 5000 });
   ok(true, "D5: auto-refresh picked up a change without a click");
   await pg.uncheck("#autoRef"); bookings.find(b => b.id === BEN).fields[f.name] = "Synthetic Reef School - after-off"; await pg.waitForTimeout(1800);
-  ok(/auto$/.test(await pg.textContent("#main h2")), "D5: toggling auto-refresh off stops re-reads"); await pg.check("#autoRef");
+  ok(/auto REAL$/.test(await pg.textContent("#main h2")), "D5: toggling auto-refresh off stops re-reads"); await pg.check("#autoRef");
   // screenshots + overflow, synthetic data only
   const shots = process.env.SHOTS || "/tmp";
   for (const [w, h] of [[1280, 900], [390, 844]]) {

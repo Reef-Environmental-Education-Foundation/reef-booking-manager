@@ -199,7 +199,7 @@ window.ReefVendors = (function () {
     // approvals and warnings
     const approved = !!raw[F.approved], propVer = raw[F.propVer] || 0, status = txt(raw[F.status]), agree = txt(raw[F.agreementStatus]);
     const unapproves = approved && diff.some(d => C.GUARDRAIL_WATCHED.includes(d.key)), legacy = txt(raw[F.pricingModel]) === "Legacy (completed)" || /completed/i.test(status), locked = legacy || /^(sent|signed)$/i.test(agree) || /signed/i.test(status);
-    const name = String(raw[F.name] || ""), test = name.startsWith(C.TEST_PREFIX), pendingAdded = add.filter(r => r.pending);
+    const gate = window.ReefGate.check("vendors", raw[F.name]), test = gate.isTest, pendingAdded = add.filter(r => r.pending);
     const warnings = [], acks = [];
     if (unapproves) { warnings.push("Saving will un-approve this proposal, bump the Proposal Version and alert Martha in Slack; the live page stays up until re-approved and republished."); acks.push({ id: "approve", label: "I understand this un-approves the proposal" }); }
     if (locked && diff.length) {
@@ -209,7 +209,8 @@ window.ReefVendors = (function () {
     }
     if (pendingAdded.length && !test) { warnings.push("Pending vendor confirmation: " + pendingAdded.map(r => r.key).join(", ") + ". The vendor has not confirmed these rates."); acks.push({ id: "pending", label: "I understand these rates are pending vendor confirmation" }); }
     else if (pendingAdded.length) warnings.push("Pending vendor confirmation (test record, no tick needed): " + pendingAdded.map(r => r.key).join(", ") + ".");
-    const writeBlockedBy = !C.WRITES_ENABLED ? "Live editing is not switched on yet" : (C.WRITES_TEST_RECORDS_ONLY && !test ? "Only " + C.TEST_PREFIX + " test records may be saved live right now" : null);
+    if (gate.isReal) acks.push({ id: "real", label: window.ReefGate.REAL_LABEL });
+    const writeBlockedBy = gate.reason;
     return { ok: Object.keys(errors).length === 0 && diff.length > 0, errors, diff, fields, warnings, acks, ack: { needed: acks.length > 0 }, changedRates, changedSlots, switched, leftover,
       links: { before: cur.ids, after, added: add, removed: cur.ids.filter(id => remove.has(id)).map(id => idx.byId[id] || { id, key: id }) },
       approved, unapproves, propVer, propVerKnown: raw[F.propVer] != null, predicted: { approved: unapproves ? false : approved, propVer: unapproves ? propVer + 1 : propVer },
@@ -296,8 +297,9 @@ window.ReefVendors = (function () {
     if (o.confirmed !== true) throw new Error("The change was not confirmed.");
     if (String(o.reason || "").trim().length < E.MIN_REASON) throw new Error("A reason of at least " + E.MIN_REASON + " characters is required.");
     if (!p || !p.ok) throw new Error("Plan is not valid");
-    if (!C.WRITES_ENABLED) throw new Error("Live editing is not switched on yet (writes are disabled in this build).");
-    if (C.WRITES_TEST_RECORDS_ONLY && !String(booking.raw[F.name] || "").startsWith(C.TEST_PREFIX)) throw new Error("Only " + C.TEST_PREFIX + " test records may be saved live right now.");
+    const gate = window.ReefGate.check("vendors", booking.raw[F.name]);
+    if (!gate.ok) throw new Error(gate.reason + ".");
+    if (gate.isReal && !(o.acks || []).includes("real")) throw new Error("Tick the box confirming this is the right booking.");
     const caps = D.hasToken() ? D.capabilities() : null;
     if (!caps || caps.canWrite === false) throw new Error("Your token cannot write. Ask Martha for a write token.");
     const allowed = ALLOWLIST.map(k => F[k]);
@@ -305,6 +307,7 @@ window.ReefVendors = (function () {
     if ((p.acks || []).some(a => !(o.acks || []).includes(a.id))) throw new Error("Every tick box in the confirmation must be ticked.");
     const fresh = await D.getBooking(booking.id);
     if (!fresh || (fresh.fields[F.modified] || null) !== p.baseModified) throw new Error("Someone changed this booking since you opened it. Reload and re-apply.");
+    if (window.ReefGate.isTest(booking.raw[F.name]) && !window.ReefGate.check("vendors", fresh.fields[F.name]).ok) throw new Error("This booking is no longer a test record. Reload and re-apply.");
     if (p.changedRates) {
       const now = linked({ raw: fresh.fields }).slice().sort().join();
       if (now !== p.links.before.slice().sort().join()) throw new Error("The linked rates changed in Airtable since you opened this booking. Reload and re-apply.");
