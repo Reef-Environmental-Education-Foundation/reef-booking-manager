@@ -181,7 +181,7 @@ const gate = async (label, re, o) => { o = o || {}; const g = harness(Object.ass
   await gate("reason too short", /reason of at least 10/, { opts: { reason: "short" } });
   await gate("no change in the plan", /Plan is not valid/, { choices: {} });
   await gate("writes disabled", /not switched on/, { setup: g => { g.hw.REEF_CONFIG.WRITES_ENABLED = false; } });
-  await gate("non-ZZZ record while test-only is on", /Only ZZZ test records/, { name: "Real School", cfg: { REAL_WRITES: { edit: false, vendors: false, contract: false } } });
+  await gate("non-ZZZ record while test-only is on", /Only ZZZ test records/, { name: "Real School" });
   await gate("record changed since load", /Someone changed this booking/, { setup: g => { g.st.rec.fields[F.modified] = "2026-11-09T00:00:00.000Z"; } });
   await gate("linked rates changed since load", /linked rates changed/, { setup: g => { g.st.rec.fields[F.pricingRates] = ["recR8"]; } });
   await gate("token cannot write", /cannot write/, { setup: g => { g.st.scopes = ["data.records:read"]; return g.hw.ReefData.verify(); } });
