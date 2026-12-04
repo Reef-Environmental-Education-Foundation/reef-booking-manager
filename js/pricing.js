@@ -11,9 +11,26 @@ window.ReefPricing = (function () {
   /* Optional keys: absent is fine. pennGearIncluded: 1 = snorkel gear is part of the Pennekamp boat fee (Martha 2026-11-05). */
   const OPT = { pennGearIncluded: "pennekamp_boat_includes_snorkel_gear", moteFee: "mote_activity_fee" };
   const R = {}; let ready = false;
+  /* Gratuities follow the rate records LINKED to a booking, as Airtable's rollups do: one kind per Rate Key word, highest wins. */
+  const TIP_KINDS = { boat: "boat_gratuity", gbb: "gbb_gratuity", kayak: "kayak_gratuity" };
+  let TIPS = {};
+  /* i.rateIds: the booking's linked rate record ids. Without any, the older single boat gratuity rate is assumed. */
+  function tipsFor(i) {
+    const ids = (i && i.rateIds) || [];
+    if (!ids.length) return { boat: R.gratuity, gbb: 0, kayak: 0 };
+    const out = { boat: 0, gbb: 0, kayak: 0 };
+    ids.forEach(id => { const t = TIPS[id]; if (t) out[t.kind] = Math.max(out[t.kind], t.value); });
+    return out;
+  }
   function load(rateRows) {
     const X = window.ReefData.FX.rates, byKey = {};
-    rateRows.forEach(r => { const k = r.fields[X.key]; if (k) byKey[k] = r.fields[X.cur] != null ? r.fields[X.cur] : r.fields[X.num]; });
+    TIPS = {};
+    rateRows.forEach(r => {
+      const k = r.fields[X.key]; if (!k) return;
+      const val = r.fields[X.cur] != null ? r.fields[X.cur] : r.fields[X.num]; byKey[k] = val;
+      const kind = Object.keys(TIP_KINDS).find(n => String(k).indexOf(TIP_KINDS[n]) >= 0);
+      if (kind && typeof val === "number") TIPS[r.id] = { kind, value: val };
+    });
     const missing = [];
     Object.keys(KEYS).forEach(n => { const v = byKey[KEYS[n]]; if (typeof v === "number") R[n] = v; else missing.push(KEYS[n]); });
     Object.keys(OPT).forEach(n => { const v = byKey[OPT[n]]; if (typeof v === "number") R[n] = v; else delete R[n]; });
@@ -53,7 +70,7 @@ window.ReefPricing = (function () {
     const prog = paid * i.days * R.programFullDay + paid * i.arrDays * R.programArrDep;
     const sup = paid * R.supplies, camp = i.sessions * R.campusSession;
     const cap = v.capacity == null ? R.boatCap : +v.capacity, rate = v.rate === undefined ? R.boatRate : v.rate;
-    const gear = v.gear === undefined ? R.gear : v.gear, grat = v.grat === undefined ? R.gratuity : v.grat;
+    const gear = v.gear === undefined ? R.gear : v.gear, tips = tipsFor(i), grat = v.grat === undefined ? tips.boat : v.grat;
     const incomplete = [];
     if (!cap) incomplete.push("capacity per vessel"); if (rate == null || rate === "") incomplete.push("quote per departure");
     if (gear == null || gear === "") incomplete.push("snorkel gear $/person"); if (grat == null || grat === "") incomplete.push("gratuity $/person");
@@ -67,7 +84,7 @@ window.ReefPricing = (function () {
     const manual = i.manualVendor != null && i.manualVendor > 0;
     let vendors = autoV;
     if (manual) { const a0 = boatAct ? Math.ceil(aboard / R.boatCap) * trips * R.boatRate : 0; vendors = i.manualVendor + (autoV - (a0 + (snork ? people * (v.baseGear === undefined ? R.gear : v.baseGear) : 0) + kayaks)); } // scenario relative to the manual estimate
-    const gr = !legacy && (boatAct || hasAct(i, "Boat Dive")) ? aboard * trips * (+grat || 0) : 0;
+    const gr = legacy ? 0 : ((boatAct || hasAct(i, "Boat Dive")) ? aboard * trips * (+grat || 0) : 0) + (kayakAct ? aboard * tips.kayak : 0);
     /* Airtable: Pennekamp program, not Legacy: buses x bus rate when a bus count is entered, else vehicles (CEILING(people / 6)) x $8. */
     const vehicles = hasAct(i, "Pennekamp") && !legacy && !(i.buses > 0) ? Math.ceil(people / R.paxPerVehicle) : 0;
     const penn = hasAct(i, "Pennekamp") && !legacy ? (i.buses > 0 ? i.buses * R.busEntrance : vehicles * R.entrance) : 0, addV = i.addVendor || 0;
@@ -75,7 +92,7 @@ window.ReefPricing = (function () {
     const sub = prog + sup + camp + penn + vendorsLine;
     const upl = sub * (i.upliftPct == null ? R.uplift : i.upliftPct), disc = sub * (i.discountPct || 0);
     const total = r2(sub + upl - disc);
-    return { people, freeChap, paid, aboard, prog, sup, camp, perBoat, departures, vessels, waves, cap, rate: +rate || 0, boats, gearC, gearIncluded: gearIncluded(i), kayaks, vehicles, manual, vendors, vendorsLine, penn, gr, addV, sub, upl, disc, total, incomplete, unsupported, supported: unsupported.length === 0 };
+    return { people, freeChap, paid, aboard, prog, sup, camp, perBoat, departures, vessels, waves, cap, rate: +rate || 0, boats, gearC, gearIncluded: gearIncluded(i), kayaks, vehicles, manual, vendors, vendorsLine, penn, gr, tips, addV, sub, upl, disc, total, incomplete, unsupported, supported: unsupported.length === 0 };
   }
   /* Vendor snorkel cost from the rate records LINKED to a booking (vendor and rate picker, js/vendors.js). Mirrors Airtable's behaviour:
      per person (a snorkel_pp rate is linked): (students + chaperones) x rate x trips, REEF staff free, no charter or gear added;
@@ -93,5 +110,5 @@ window.ReefPricing = (function () {
     }
     return out;
   }
-  return { R, calc, load, snorkelVendor, isReady: () => ready };
+  return { R, calc, load, tipsFor, snorkelVendor, isReady: () => ready };
 })();
