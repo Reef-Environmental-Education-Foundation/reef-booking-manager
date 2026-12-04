@@ -59,4 +59,4 @@ The app opens in **Sandbox** every time (never remembered). A sticky bar on ever
 Tests: `npm i playwright && node tests/run.js` (synthetic data, no network, no token). If Playwright's browser is not downloaded, set `CHROMIUM_PATH` to an installed Chromium. The Live-mode tests serve a throwaway copy of `config.js` with writes enabled; the repo file stays `false`.
 
 ## Token
-Create at Airtable > Developer hub > Personal access tokens. Scope `data.records:read` (add `data.records:write` only for people who will edit live), access limited to the **REEF Bookings | PILOT** base. Tokens cannot be limited to tables or fields.
+Each person creates their own at airtable.com/create/tokens. Scope `data.records:read` (add `data.records:write` only for people who will edit live). Airtable does not report a personal token's scopes to the app, so the status bar says write access is checked when you save, access limited to the **REEF Bookings | PILOT** base. Tokens cannot be limited to tables or fields.

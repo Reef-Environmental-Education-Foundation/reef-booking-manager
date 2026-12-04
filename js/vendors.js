@@ -40,15 +40,18 @@ window.ReefVendors = (function () {
     const k = keyInfo(r.key, r.vendorName), cat = r.cat, unit = r.unit || "";
     /* Gratuity records are never swapped by the picker: changing vendor must not change the tip. */
     if (k.tokens.includes("gratuity")) return { slot: "other", model: "set", k };
+    /* Airtable's capacity rollup reads any key containing "snorkel_cap" (so "_snorkel_cap" as well as "_snorkel_capacity"). */
+    if (/snorkel_cap/i.test(r.key)) return { slot: "capacity", svc: "snorkel", model: "set", k };
     if (k.capacity) return { slot: "capacity", svc: k.dive && !k.snorkel ? "dive" : k.snorkel ? "snorkel" : null, model: "set", k };
     if (cat === "Boats") {
       if (k.gbb) return { slot: "other", model: "set", k };
       const acts = r.activityNames.join(" ");
       if (k.dive && !k.snorkel) return { slot: "dive", model: "set", k };
       if (k.snorkel) return { slot: "snorkel", model: k.pp ? "pp" : "boat", k };
+      /* A per-boat charter without a service word is what Airtable prices boat snorkelling with, whatever activity it is linked to. */
+      if (/\/boat\//.test(unit)) return { slot: "snorkel", model: "boat", k };
       if (/dive/i.test(acts) && !/snorkel/i.test(acts)) return { slot: "dive", model: "set", k };
       if (/snorkel/i.test(acts)) return { slot: "snorkel", model: k.pp ? "pp" : "boat", k };
-      if (/\/boat\//.test(unit)) return { slot: "snorkel", model: "boat", k };   // older per-boat charter keys carry no service word
       return { slot: "other", model: "set", k };
     }
     if (cat === "Gear Rental") return { slot: "gear", model: "set", k };
@@ -112,10 +115,16 @@ window.ReefVendors = (function () {
       const first = groups[id][0];
       // snorkel: one record per pricing model (a vendor's older and newer per-boat keys are the same kind of rate, and Airtable would take the higher)
       const rs = pickPerStem(slot === "snorkel" ? groups[id].map(r => Object.assign({}, r, { stem: "snorkel-" + r.model })) : groups[id], arrival);
+      // Airtable prices a charter at 0 without a linked snorkel capacity, so a per-boat option links it as well
+      let noCapacity = false;
+      if (slot === "snorkel" && first.model === "boat") {
+        const caps = pickPerStem(idx.rates.filter(r => r.slot === "capacity" && r.svc === "snorkel" && r.vendorId === first.vendorId && r.value != null && !hidden(r)), arrival).sort((a, b) => a.value - b.value);
+        if (caps.length) rs.push(caps[0]); else noCapacity = true;
+      }
       const notes = []; rs.forEach(r => { if (r.notes && !notes.includes(r.notes)) notes.push(r.notes); });
       return { id, slot, vendorId: first.vendorId, vendorName: first.vendorName || "(no vendor on the rate)", model: first.model, rates: rs,
         afterArrival: rs.some(r => r.afterArrival), pending: rs.some(r => r.pending), confirmBefore: rs.some(r => r.confirmBefore),
-        needsRenegotiation: rs.some(r => /renegotiat/i.test(r.status)), notes, capacity: capacityOf(idx, first.vendorId) };
+        needsRenegotiation: rs.some(r => /renegotiat/i.test(r.status)), notes, noCapacity, capacity: capacityOf(idx, first.vendorId) };
     });
     return out.filter(o => o.rates.length).sort((a, b) => a.vendorName.localeCompare(b.vendorName) || a.model.localeCompare(b.model));
   }
@@ -131,6 +140,9 @@ window.ReefVendors = (function () {
     ids.forEach(id => { const r = idx.byId[id]; if (!r) unknown.push(id); else by[r.slot].push(r); });
     return { ids, by, unknown };
   }
+  /* The linked records that make up a category: a per-boat snorkel set includes its linked capacity record. */
+  const snorkelCaps = cur => cur.by.capacity.filter(r => r.svc === "snorkel");
+  const held = (cur, slot) => slot === "snorkel" && cur.by.snorkel.some(r => r.model === "boat") ? cur.by.snorkel.concat(snorkelCaps(cur)) : cur.by[slot];
   /* The option that best matches what is linked now (most records in common), or null. */
   function matchOption(opts, rates) {
     let best = null, bestN = 0; const have = new Set(rates.map(r => r.id));
@@ -158,7 +170,7 @@ window.ReefVendors = (function () {
   const keyName = (idx, id) => (idx.byId[id] && idx.byId[id].key) || id;
   /* The dropdown value that stands for "what is linked now": the exact matching option, a marker for linked records that are not a picker set, or none. */
   function initialChoice(idx, cur, slot, arrival) {
-    const m = matchOption(options(idx, slot, arrival), cur.by[slot]);
+    const m = matchOption(options(idx, slot, arrival), held(cur, slot));
     return m && m.exact ? m.option.id : (cur.by[slot].length ? "__current" : "none");
   }
   const parseCount = raw => { if (raw === null || raw === undefined || String(raw).trim() === "") return { blank: true, value: null }; const t = String(raw).trim(); return /^\d+$/.test(t) ? { blank: false, value: +t } : { blank: false, value: null, bad: true }; };
@@ -175,11 +187,13 @@ window.ReefVendors = (function () {
       if (ch !== "none" && !chosen) { errors[sl.id] = "That vendor choice is not available for this booking"; return; }
       changedSlots.push(sl.id); cur.by[sl.id].forEach(r => remove.add(r.id)); if (chosen) chosen.rates.forEach(r => add.push(r));
       if (sl.id === "snorkel") {
+        // Airtable takes the highest linked capacity, so the previous vendor's capacity never stays behind
+        if (!chosen || chosen.model === "boat") snorkelCaps(cur).forEach(r => remove.add(r.id));
         const oldModel = cur.by.snorkel.some(r => r.model === "pp") ? "pp" : (cur.by.snorkel.length ? "boat" : null), newModel = chosen ? chosen.model : null;
         if (oldModel && newModel && oldModel !== newModel) {
           switched = { from: oldModel, to: newModel }; leftover = cur.by.snorkel.slice();
           if (newModel === "pp") {   // per-person pricing does not use the per-boat charter + gear + capacity records
-            cur.by.gear.filter(r => r.k.snorkel).concat(cur.by.capacity.filter(r => r.svc === "snorkel")).forEach(r => { remove.add(r.id); leftover.push(r); });
+            cur.by.gear.filter(r => r.k.snorkel).concat(snorkelCaps(cur)).forEach(r => { remove.add(r.id); leftover.push(r); });
           }
         }
       }
@@ -203,6 +217,11 @@ window.ReefVendors = (function () {
     const unapproves = approved && diff.some(d => C.GUARDRAIL_WATCHED.includes(d.key)), legacy = txt(raw[F.pricingModel]) === "Legacy (completed)" || /completed/i.test(status), locked = legacy || /^(sent|signed)$/i.test(agree) || /signed/i.test(status);
     const gate = window.ReefGate.check("vendors", raw[F.name]), test = gate.isTest, pendingAdded = add.filter(r => r.pending);
     const warnings = [], acks = [];
+    if (changedSlots.includes("snorkel")) {
+      const now = after.map(i => idx.byId[i]).filter(Boolean), boat = now.find(r => r.slot === "snorkel" && r.model === "boat");
+      if (boat && !now.some(r => r.slot === "capacity" && r.svc === "snorkel")) warnings.push("No snorkel capacity is on file for " + boat.vendorName + ", so Airtable will price this charter at 0. Add the capacity to the Rates table first.");
+      if (boat && !now.some(r => r.slot === "gear" && r.k.snorkel)) warnings.push("Per-boat pricing adds snorkel gear separately and no snorkel gear rate is linked. Choose a gear vendor too.");
+    }
     if (unapproves) { warnings.push("Saving will un-approve this proposal, bump the Proposal Version and alert Martha in Slack; the live page stays up until re-approved and republished."); acks.push({ id: "approve", label: "I understand this un-approves the proposal" }); }
     if (locked && diff.length) {
       const why = [legacy ? "Legacy (completed)" : "", /^(sent|signed)$/i.test(agree) ? "Contract Status " + agree : "", /signed/i.test(status) && !/^signed$/i.test(agree) ? "Status " + status : ""].filter(Boolean).join(", ");
@@ -263,7 +282,7 @@ window.ReefVendors = (function () {
     const rs = ids.map(i => idx.byId[i]).filter(r => r && r.value != null), sn = rs.filter(r => r.slot === "snorkel");
     const charter = sn.filter(r => r.model === "boat"), cr = charter.slice().sort((a, b) => b.value - a.value)[0];
     return { pp: maxOf(sn.filter(r => r.model === "pp").map(r => r.value)), charter: cr ? cr.value : null,
-      gear: maxOf(rs.filter(r => r.slot === "gear" && r.k.snorkel).map(r => r.value)), cap: cr ? capacityOf(idx, cr.vendorId).snorkel : null };
+      gear: maxOf(rs.filter(r => r.slot === "gear" && r.k.snorkel).map(r => r.value)), cap: maxOf(rs.filter(r => r.slot === "capacity" && r.svc === "snorkel").map(r => r.value)) };
   }
   /* i: the booking's pricing inputs (students, chaps, staff, trips, acts). Returns what the vendor cost and Total Package Price would be after the change.
      The "before" figures are Airtable's own stored values; the after figures are those plus the mirror's change, so anything the mirror does not model stays as Airtable has it. */
