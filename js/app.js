@@ -151,7 +151,7 @@
   /* Budget & pricing */
   function inputsOf(b) {
     const people = (b.g("students") || 0) + (b.g("chaps") || 0), aboard = b.g("aboard") || people + (b.g("teamTotal") || 0);
-    return { students: b.g("students") || 0, chaps: b.g("chaps") || 0, staff: Math.max(0, aboard - people) || (b.g("teamTotal") || 0), days: b.g("fullDays") || 0, arrDays: b.g("arrDepDays") || 0, sessions: b.g("sessions") || 0, trips: b.g("boatTrips") || 0, buses: b.g("buses") || 0, discountPct: b.g("discount") || 0, upliftPct: b.g("upliftOverride") == null ? null : b.g("upliftOverride"), addVendor: b.g("addVendor") || 0, materials: b.g("materialsFee") || 0, manualVendor: typeof b.g("manualVendorEst") === "number" ? b.g("manualVendorEst") : null, acts: b.actNames ? b.actNames.join(", ") : (txt(b.g("activities")) || ""), model: txt(b.g("pricingModel")) || "", status: txt(b.g("status")) || "", arrival: b.g("arrival"), type: txt(b.g("type")) || "", created: b.created || null, freeChapOverride: typeof b.g("freeChapOverride") === "number" ? b.g("freeChapOverride") : null };
+    return { students: b.g("students") || 0, chaps: b.g("chaps") || 0, staff: Math.max(0, aboard - people) || (b.g("teamTotal") || 0), days: b.g("fullDays") || 0, arrDays: b.g("arrDepDays") || 0, sessions: b.g("sessions") || 0, trips: b.g("boatTrips") || 0, buses: b.g("buses") || 0, discountPct: b.g("discount") || 0, upliftPct: b.g("upliftOverride") == null ? null : b.g("upliftOverride"), addVendor: b.g("addVendor") || 0, materials: b.g("materialsFee") || 0, rateIds: [].concat((b.raw || {})[F.pricingRates] || []), manualVendor: typeof b.g("manualVendorEst") === "number" ? b.g("manualVendorEst") : null, acts: b.actNames ? b.actNames.join(", ") : (txt(b.g("activities")) || ""), model: txt(b.g("pricingModel")) || "", status: txt(b.g("status")) || "", arrival: b.g("arrival"), type: txt(b.g("type")) || "", created: b.created || null, freeChapOverride: typeof b.g("freeChapOverride") === "number" ? b.g("freeChapOverride") : null };
   }
   const noPrice = () => `<div class="warn">Pricing scenarios are unavailable: these Rate Keys were not found with numeric values in the Rates table: ${esc((S.pr && S.pr.missing || []).join(", "))}. Airtable's own price is still shown on the Overview.</div>`;
   /* One Vendors line, as in Airtable's Price Walkthrough. Gratuities are bundled and never shown separately (Martha 2026-11-07). */
@@ -216,7 +216,7 @@
         <label class="ctl">Vessels available that day<input id="vVes" type="number" min="0" placeholder="unknown" value="${P.R.vessels ?? ''}"></label>
         <label class="ctl">Quote per departure ($)<input id="vRate" type="number" min="0" value="${P.R.boatRate}"></label>
         <label class="ctl">Snorkel gear ($/person)<input id="vGear" type="number" min="0" value="${r0.gearIncluded ? 0 : P.R.gear}"></label>
-        <label class="ctl">Gratuity ($/person/trip)<input id="vGrat" type="number" min="0" value="${P.R.gratuity}"></label>
+        <label class="ctl">Gratuity ($/person/trip)<input id="vGrat" type="number" min="0" value="${r0.tips.boat}"></label>
         <label class="ctl">Quote status<select id="vStat"><option>Assumption</option><option>Requested</option><option>Quoted</option><option>Confirmed</option></select></label></div>
       <div id="vOut" class="mt"></div></div>
       <div class="card"><h3>Vendor lines for this booking</h3>${vlinesCard(b)}</div>
@@ -406,7 +406,7 @@
     };
     $("vSel").onchange = () => {
       const v = S.vlist.find(x => x.id === $("vSel").value);
-      if (!v) { $("vCap").value = P.R.boatCap; $("vRate").value = P.R.boatRate; $("vGear").value = r0.gearIncluded ? 0 : P.R.gear; $("vGrat").value = P.R.gratuity; $("vVes").value = P.R.vessels ?? ""; $("vStat").value = "Assumption"; }
+      if (!v) { $("vCap").value = P.R.boatCap; $("vRate").value = P.R.boatRate; $("vGear").value = r0.gearIncluded ? 0 : P.R.gear; $("vGrat").value = r0.tips.boat; $("vVes").value = P.R.vessels ?? ""; $("vStat").value = "Assumption"; }
       else { const rs = ratesOf(v).map(rateVal).filter(x => x != null); $("vRate").value = rs.length === 1 ? rs[0] : ""; $("vCap").value = ""; $("vGear").value = ""; $("vGrat").value = ""; $("vVes").value = ""; $("vStat").value = "Assumption"; }
       out();
     };

@@ -38,6 +38,8 @@ window.ReefVendors = (function () {
 
   function classify(r) {
     const k = keyInfo(r.key, r.vendorName), cat = r.cat, unit = r.unit || "";
+    /* Gratuity records are never swapped by the picker: changing vendor must not change the tip. */
+    if (k.tokens.includes("gratuity")) return { slot: "other", model: "set", k };
     if (k.capacity) return { slot: "capacity", svc: k.dive && !k.snorkel ? "dive" : k.snorkel ? "snorkel" : null, model: "set", k };
     if (cat === "Boats") {
       if (k.gbb) return { slot: "other", model: "set", k };

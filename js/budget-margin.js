@@ -62,7 +62,11 @@ window.ReefBudgetMargin = (function () {
     const veh = nz(b.g("pennVehicles"));
     if (veh > 0 && near(veh * R.entrance, f.penn)) d.pennNote = veh + " vehicle" + (veh === 1 ? "" : "s") + " × " + u(R.entrance);
     else if (i.buses > 0 && near(i.buses * R.busEntrance, f.penn)) d.pennNote = i.buses + " bus" + (i.buses === 1 ? "" : "es") + " × " + u(R.busEntrance);
-    if (f.grat > 0 && near(aboard * trips * R.gratuity, f.grat)) d.gratNote = aboard + " aboard × " + trips + " trip" + (trips === 1 ? "" : "s") + " × " + u(R.gratuity);
+    const tips = P.tipsFor(i), tipRows = [
+      has("Boat Snorkel") || has("Boat Dive") ? { v: aboard * trips * tips.boat, n: aboard + " aboard × " + trips + " trip" + (trips === 1 ? "" : "s") + " × " + u(tips.boat) } : null,
+      has("Kayaking") && tips.kayak ? { v: aboard * tips.kayak, n: "kayak: " + aboard + " × " + u(tips.kayak) } : null,
+      has("Glass-Bottom") && tips.gbb ? { v: aboard * tips.gbb, n: "glass-bottom boat: " + aboard + " × " + u(tips.gbb) } : null].filter(t => t && t.v > 0);
+    if (f.grat > 0 && near(tipRows.reduce((s, t) => s + t.v, 0), f.grat)) d.gratNote = tipRows.map(t => t.n).join(" + ");
     /* boats, gear and guided kayaking, from the Rates table */
     const boatAct = has("Boat Snorkel"), snork = boatAct || has("Shore Snorkel");
     const perBoat = R.boatCap ? Math.ceil(aboard / R.boatCap) : 0, dep = boatAct ? perBoat * trips : 0;
