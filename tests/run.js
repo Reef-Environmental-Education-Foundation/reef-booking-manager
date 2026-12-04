@@ -61,7 +61,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
 
 async function unitTests() {
   const cfgText = fs.readFileSync(path.join(root, "js/config.js"), "utf8"), modeText = fs.readFileSync(path.join(root, "js/mode.js"), "utf8");
-  ok(/WRITES_ENABLED:\s*(true|false)/.test(cfgText) && /REAL_WRITES: \{ edit: false, vendors: false, contract: false \}/.test(cfgText), "ships with WRITES_ENABLED a boolean and WRITES_TEST_RECORDS_ONLY true");
+  ok(/WRITES_ENABLED:\s*(true|false)/.test(cfgText) && /REAL_WRITES: \{ edit: false, vendors: true, contract: false \}/.test(cfgText), "ships with WRITES_ENABLED a boolean and WRITES_TEST_RECORDS_ONLY true");
   ok(!/localStorage|sessionStorage/.test(modeText), "mode is never persisted (mode.js uses no browser storage)");
   ok(contrast("#ffffff", "#0b4a85") >= 4.5 && contrast("#ffffff", "#a31a12") >= 4.5, "banner colours meet WCAG AA contrast (white on blue " + contrast("#ffffff", "#0b4a85").toFixed(1) + ":1, on red " + contrast("#ffffff", "#a31a12").toFixed(1) + ":1)");
   const cssText = fs.readFileSync(path.join(root, "css/app.css"), "utf8"); ok(/#0b4a85/.test(cssText) && /#a31a12/.test(cssText), "banner colours in the stylesheet are the ones contrast-checked");

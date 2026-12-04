@@ -1,6 +1,6 @@
 # Vendor saving: test before opening real bookings
 
-Run on a ZZZ test booking, with every `REAL_WRITES` flag still `false`. Never use a booking with a live school page.
+Real bookings are open for vendor saving (`REAL_WRITES.vendors: true`). Step 6 below describes the closed state; with vendors open, a real booking shows the REAL chip and needs the extra tick. Never test on a booking with a live school page.
 
 1. Write down Total Package Price for every real booking. Result: ____
 2. Open a ZZZ booking, switch to Live, open Vendors and rates. Expected: TEST chip by the name. Pass / Fail
