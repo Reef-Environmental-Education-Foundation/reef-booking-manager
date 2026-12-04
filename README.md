@@ -5,7 +5,7 @@ Internal staff workspace for REEF school and group bookings. Static site (HTML/J
 ## Rules for this repo
 - No tokens, no booking data, no rates, no school names, ever. Airtable base/table/field IDs are fine (structure only).
 - Pricing constants are read at runtime from the Airtable `Rates` table (by Rate Key). Change prices in Airtable, not here.
-- Writes ship OFF (`WRITES_ENABLED` master switch and `REAL_WRITES` per feature: `edit`, `vendors`, `contract`, all `false`, in `js/config.js`). ZZZ test bookings are writable when `WRITES_ENABLED` is true; a real booking only when that feature's flag is true, plus an extra tick. Only Martha flips them, after testing on a ZZZ record (checklist below). Do not change them in a PR.
+- Write switches (`WRITES_ENABLED` master switch and `REAL_WRITES` per feature: `edit`, `vendors`, `contract`, in `js/config.js`; `edit` and `vendors` are `true`, `contract` is `false`). ZZZ test bookings are writable when `WRITES_ENABLED` is true; a real booking only when that feature's flag is true, plus an extra tick. Only Martha flips them, after testing on a ZZZ record (checklist below). Do not change them in a PR.
 - Airtable is the single source of truth. The app never changes Airtable schema, formulas or automations, never touches the proposal pages, and never sends anything to a school. Publishing stays a separate manual workflow.
 - The "Staff view / Pricing view" selector only changes what is displayed. A token can read every field in the base. Do not treat it as access control.
 

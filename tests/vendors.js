@@ -177,7 +177,7 @@ function harness(cfgOver) {
       return Rr({}, 404); } };
   vm.createContext(ctx);
   for (const fl of ["config", "mode", "gate", "adapter-airtable", "pricing", "edits", "vendors"]) vm.runInContext(fs.readFileSync(path.join(root, "js", fl + ".js"), "utf8"), ctx);
-  const hw = ctx.window; if (cfgOver) Object.assign(hw.REEF_CONFIG, cfgOver);
+  const hw = ctx.window; hw.REEF_CONFIG.REAL_WRITES = { edit: false, vendors: false, contract: false }; if (cfgOver) Object.assign(hw.REEF_CONFIG, cfgOver);
   const hi = hw.ReefVendors.index({ rates: FX.rates, vendors: FX.vendors, activities: FX.activities });
   const set = (links, extra) => { const raw = Object.assign({ [F.name]: "ZZZ Gate", [F.arrival]: "2027-05-01", [F.students]: 20, [F.chaps]: 5, [F.boatTrips]: 2, [F.approved]: false, [F.propVer]: 1, [F.modified]: "2026-11-02T00:00:00.000Z", [F.pricingRates]: links }, extra || {}); st.rec = { id: "recZZZ0000000001", fields: Object.assign({}, raw) }; return { id: st.rec.id, raw, actNames: ["Boat Snorkel"] }; };
   const writes = () => calls.filter(c => c.method === "PATCH" || (c.method === "POST" && !/listRecords/.test(c.url)));
@@ -196,7 +196,7 @@ const gate = async (label, re, o) => { o = o || {}; const g = harness(Object.ass
   await gate("reason too short", /reason of at least 10/, { opts: { reason: "short" } });
   await gate("no change in the plan", /Plan is not valid/, { choices: {} });
   await gate("writes disabled", /not switched on/, { setup: g => { g.hw.REEF_CONFIG.WRITES_ENABLED = false; } });
-  await gate("non-ZZZ record while test-only is on", /Only ZZZ test records/, { name: "Real School" });
+  await gate("non-ZZZ record while vendors is switched off", /Only ZZZ test records/, { name: "Real School" });
   await gate("record changed since load", /Someone changed this booking/, { setup: g => { g.st.rec.fields[F.modified] = "2026-11-09T00:00:00.000Z"; } });
   await gate("linked rates changed since load", /linked rates changed/, { setup: g => { g.st.rec.fields[F.pricingRates] = ["recR8"]; } });
   await gate("token cannot write", /cannot write/, { setup: g => { g.st.scopes = ["data.records:read"]; return g.hw.ReefData.verify(); } });

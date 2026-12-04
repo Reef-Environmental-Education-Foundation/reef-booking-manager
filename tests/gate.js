@@ -6,9 +6,9 @@ const load = over => { const ctx = { window: {}, console }; vm.createContext(ctx
   Object.assign(ctx.window.REEF_CONFIG, over || {}); return ctx.window; };
 const FEATURES = ["edit", "vendors", "contract"];
 let w = load(); const G = () => w.ReefGate;
-ok(FEATURES.every(k => w.REEF_CONFIG.REAL_WRITES[k] === false), "ships with every REAL_WRITES flag false");
+ok(FEATURES.every(k => w.REEF_CONFIG.REAL_WRITES[k] === (k !== "contract")), "ships with edit and vendors open, contract closed");
 ok(FEATURES.every(k => G().check(k, "ZZZ A").ok && !G().check(k, "ZZZ A").isReal), "ZZZ record allowed for every feature");
-ok(FEATURES.every(k => !G().check(k, "Real School").ok), "real record blocked for every feature by default");
+ok(FEATURES.every(k => G().check(k, "Real School").ok === (k !== "contract")), "by default a real record is open for edit and vendors, not contract");
 for (const open of FEATURES) {
   w = load({ REAL_WRITES: Object.assign({ edit: false, vendors: false, contract: false }, { [open]: true }) });
   ok(FEATURES.every(k => G().check(k, "Real School").ok === (k === open)) && G().check(open, "Real School").isReal, "opening " + open + " opens only " + open);
