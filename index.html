@@ -25,7 +25,7 @@
   <label class="small">Airtable personal access token</label>
   <input id="tok" type="password" autocomplete="off" placeholder="pat..." spellcheck="false">
   <label class="small"><input id="rem" type="checkbox"> Keep me connected while this tab stays open</label>
-  <p class="note">Needs scope <b>data.records:read</b> on the <b>REEF Bookings | PILOT</b> base. Use a read-only token until editing is switched on. Create one in Airtable: Account, Developer hub, Personal access tokens.</p>
+  <p class="note">Needs scope <b>data.records:read</b> on the <b>REEF Bookings | PILOT</b> base, plus <b>data.records:write</b> to save changes. Create your own at airtable.com/create/tokens. Never share it.</p>
   <button class="go" id="go">Load bookings</button>
   <div id="err"></div>
 </div>

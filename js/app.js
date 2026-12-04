@@ -53,7 +53,7 @@
     const c = S.caps || {};
     $("statusbar").innerHTML = `<span>${chip("live", "LIVE DATA")} <span id="loadedAt">Last loaded at ${esc(new Date(S.data.loadedAt).toLocaleTimeString())}</span>${S.loadErr ? " <b>(refresh failed: " + esc(S.loadErr) + ")</b>" : ""}</span>
       <span><button class="btn alt" id="sbRefresh" onclick="REEF_UI.refresh()">Refresh from Airtable</button> <label><input type="checkbox" id="autoRef" ${S.auto ? "checked" : ""} onchange="REEF_UI.setAuto(this.checked)"> Auto-refresh every 5 min</label></span>
-      <span>Token: ${c.canRead === false ? "<b>cannot read</b>" : "read ok"}, ${c.canWrite ? "<b>has write scope</b>" : "read-only"}</span>
+      <span>Token: ${c.canRead === false ? "<b>cannot read</b>" : "read ok"}, ${c.canWrite === true ? "<b>has write scope</b>" : c.canWrite === false ? "read-only" : "write access is checked when you save"}</span>
       <span>Cost/margin hiding is a display setting, not security: a token can read everything in the base.</span>`;
     $("who").textContent = c.user ? "Signed in with " + c.user : "";
   }
@@ -234,7 +234,7 @@
   /* ---------- Vendors and rates panel (js/vendors.js). Read side first; picker and guarded save follow ---------- */
   const rateBadge = r => r.pending ? '<span class="chip c-pend">Pending vendor confirmation</span>' : /confirmed/i.test(r.status) ? chip("ok", "Confirmed") : r.placeholder ? chip("fix", "Placeholder - not real") : /renegotiat/i.test(r.status) ? chip("chk", "Needs renegotiation") : r.status ? chip("notb", r.status) : "";
   const rateTags = r => rateBadge(r) + (r.confirmBefore ? ' <span class="chip c-notb">confirm before booking</span>' : "") + (r.unavailable ? ' ' + chip("fix", "not available") : "");
-  const ratePrice = r => r.value == null ? "—" : money2(r.value) + (r.unit && r.unit !== "—" ? " " + esc(r.unit) : "");
+  const ratePrice = r => r.value == null ? "—" : (r.slot === "capacity" ? esc(r.value) : money2(r.value)) + (r.unit && r.unit !== "—" ? " " + esc(r.unit) : "");
   const afterNote = (r, arrival) => r.eff && arrival && r.eff > String(arrival).slice(0, 10) ? `<div class="vr-amber">Rate sheet dated ${esc(fmtD(r.eff))}, after this arrival</div>` : "";
   function vrCurrent(b, cur) {
     const arrival = b.g("arrival"), rows = [];
@@ -249,7 +249,7 @@
   const vrPlan = b => { const st = vpOf(b); return V.plan(b, S.vidx, { choices: st.choices, counts: st.counts, baseModified: st.base }); };
   const vrCountVal = (b, k) => { const st = vpOf(b); return st.counts[k] !== undefined ? st.counts[k] : (b.raw[F[k]] == null ? "" : String(b.raw[F[k]])); };
   function optBrief(o) {
-    const pr = o.rates.slice(0, 2).map(r => r.value == null ? "no price" : money2(r.value) + (r.unit && r.unit !== "—" ? " " + r.unit : "")).join(", ") + (o.rates.length > 2 ? " +" + (o.rates.length - 2) + " more" : "");
+    const pr = o.rates.slice(0, 2).map(r => r.value == null ? "no price" : (r.slot === "capacity" ? r.value : money2(r.value)) + (r.unit && r.unit !== "—" ? " " + r.unit : "")).join(", ") + (o.rates.length > 2 ? " +" + (o.rates.length - 2) + " more" : "");
     const cap = o.slot === "snorkel" ? o.capacity.snorkel : o.slot === "dive" ? o.capacity.dive : undefined;
     return V.optionLabel(o) + " — " + pr + (o.pending ? " · pending vendor confirmation" : "") + (o.confirmBefore ? " · confirm before booking" : "") + (cap === undefined ? "" : cap == null ? " · capacity not on file" : " · capacity " + cap);
   }
@@ -473,7 +473,7 @@
       last = `<div class="${cs.outcome === "ok" ? "note" : "warn"}"><b>Latest result from the automation</b>${when}<br>${esc(cs.result.text.length > 700 ? cs.result.text.slice(0, 700) + "..." : cs.result.text)}</div>`;
     }
     const owner = C.CONTRACT.DRAFT_OWNER_CONFIRMED ? "" : '<div class="note">The draft is created under the Zoho account the automation signs in with (currently Martha\'s). If you do not see it under your own Documents > Drafts, ask Martha. Not yet confirmed with Rose.</div>';
-    let why = cs.blockedBy || cs.writeBlockedBy || (!live ? "Switch to Live (bar at the top) to use this button." : (!D.capabilities().canWrite ? "Your token cannot write." : ""));
+    let why = cs.blockedBy || cs.writeBlockedBy || (!live ? "Switch to Live (bar at the top) to use this button." : (D.capabilities().canWrite === false ? "Your token cannot write." : ""));
     if (run.phase === "waiting") why = "Working... the automation is building the draft in Zoho Sign.";
     const dis = !!(cs.blockedBy || cs.writeBlockedBy || !live || run.phase === "waiting" || S.saving);
     return `<div class="card" id="cdPanel"><h3>Contract draft (Zoho Sign)</h3>

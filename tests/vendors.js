@@ -40,7 +40,7 @@ ok(so("snorkel", "2026-06-01", "recVA").rates[0].id === "recR1b", "dates: for a 
 ok(so("snorkel", "2027-05-01", "recVD").rates[0].value === 80, "dates: a later-dated (2028) sheet is not picked for a 2027 arrival");
 const aft = so("snorkel", "2026-01-01", "recVD");
 ok(aft.afterArrival && aft.rates[0].eff === "2027-01-01", "dates: only after-arrival sheets exist, so the earliest is listed and flagged 'after this arrival'");
-ok(so("snorkel", "2027-05-01", "recVB").rates.length === 1 && so("snorkel", "2027-05-01", "recVB").rates[0].id === "recR8", "options: older and newer per-boat charter keys collapse to the newest single record");
+ok(ids(so("snorkel", "2027-05-01", "recVB").rates) === ids([R("recR8"), R("recR9")]), "options: older and newer per-boat charter keys collapse to the newest one, with the vendor's snorkel capacity");
 ok(ids(so("dive", "2027-05-01", "recVA").rates) === ["recR2", "recR3", "recR4"].join(), "options: a dive option carries the vendor's dive rate, first guide and additional guide records");
 ok(so("snorkel", "2027-05-01", "recVA").pending && so("snorkel", "2027-05-01", "recVA").confirmBefore && !so("snorkel", "2027-05-01", "recVD").pending, "options: pending and confirm-before flags");
 ok(so("snorkel", "2027-05-01", "recVA").notes[0] === "Check-in 8:30 AM. Gear included. REEF staff free." && so("snorkel", "2027-05-01", "recVA").capacity.snorkel === 30, "options: notes (check-in and inclusions) and capacity travel with the option");
@@ -55,7 +55,7 @@ ok(V.current(bk(), idx).ids.length === 0, "current: a booking with nothing linke
 cur = V.current(bk({ [F.pricingRates]: ["recR1", "recR8"] }), idx);
 ok(V.conflicts(cur).length === 1 && /Alpha Marine/.test(V.conflicts(cur)[0].vendors.join()), "conflicts: two vendors linked in one category are reported (Airtable prices at the higher)");
 ok(V.neededSlots(bk(), V.current(bk(), idx)).join() === "snorkel,gear,penn", "needed categories come from requested activities");
-const mo = V.matchOption(V.options(idx, "snorkel", "2027-05-01"), V.current(bk({ [F.pricingRates]: ["recR8"] }), idx).by.snorkel);
+const mo = V.matchOption(V.options(idx, "snorkel", "2027-05-01"), [R("recR8"), R("recR9")]);
 ok(mo && mo.option.vendorId === "recVB" && mo.exact, "pre-select: the option matching the linked records");
 
 /* ---- Stage 2: plan (replace within a category, no duplicates, leftovers) ---- */
@@ -66,7 +66,7 @@ let p = P(B(["recR8", "recR10", "recR9"]), { snorkel: "recVA|pp" });
 ok(p.ok && p.links.after.join() === "recR1" && p.switched.from === "boat" && p.switched.to === "pp", "plan: per-boat to per-person replaces the charter and reports the switch");
 ok(ids(p.leftover) === ["recR8", "recR10", "recR9"].sort().join() && ids(p.links.removed) === ["recR8", "recR10", "recR9"].sort().join(), "plan: per-boat to per-person lists the leftover charter, gear and capacity records and removes them in the same save");
 p = P(B(["recR1"]), { snorkel: "recVB|boat" });
-ok(p.links.after.join() === "recR8" && p.switched.from === "pp" && ids(p.leftover) === "recR1", "plan: per-person to per-boat replaces the per-person record (no cross-category removal)");
+ok(p.links.after.join() === "recR8,recR9" && p.switched.from === "pp" && ids(p.leftover) === "recR1", "plan: per-person to per-boat replaces the per-person record (no cross-category removal)");
 p = P(B(["recR8", "recR19", "recR17", "recR7"]), { snorkel: "recVD|pp" });
 ok(p.links.after.includes("recR19") && p.links.after.includes("recR17") && p.links.after.includes("recR12") && !p.links.after.includes("recR8"), "plan: one record per category: the snorkel pick replaces the old snorkel record and leaves kayak and Pennekamp alone");
 ok(p.links.after.includes("recR7") && !p.leftover.some(r => r.id === "recR7"), "plan: only snorkel gear is a leftover of a per-boat to per-person switch; other gear (dive gear) is kept");
@@ -130,7 +130,22 @@ ok(sv({}, { charter: 900 }).incomplete.join() === "capacity per vessel" && sv({}
 ok(sv({}, { pp: 75, charter: 900, cap: 15, gear: 25 }).model === "pp" && sv({}, { pp: 75, charter: 900, cap: 15, gear: 25 }).cost === 3750, "mirror: when a per-person rate is linked it is the vendor cost (no charter or gear added)");
 ok(sv({ acts: "Kayaking" }, { pp: 75 }).cost === 0 && sv({}, {}).model === "none", "mirror: no Boat Snorkel activity, or no rate, means no snorkel vendor cost");
 const mr = ids2 => V.mirrorRates(idx, ids2);
-ok(mr(["recR1", "recR12"]).pp === 80 && mr(["recR8", "recR11"]).charter === 900 && mr(["recR8"]).cap === 15 && mr(["recR8", "recR10"]).gear === 25, "mirror rates: the highest linked rate of each kind (as Airtable's rollups), vendor capacity for per-boat");
+ok(mr(["recR1", "recR12"]).pp === 80 && mr(["recR8", "recR11"]).charter === 900 && mr(["recR8", "recR9"]).cap === 15 && mr(["recR8"]).cap === null && mr(["recR8", "recR10"]).gear === 25, "mirror rates: the highest linked rate of each kind (as Airtable's rollups), linked capacity for per-boat");
+/* Regression: the charter key carries no service word and is linked to Boat Dive only, its capacity key ends "_snorkel_cap". */
+{
+  const x = V.index({ vendors: FX.vendors, activities: FX.activities, rates: [
+    { id: "recQ1", fields: { [FX.R.key]: "alpha_boat_halfday", [FX.R.cat]: "Boats", [FX.R.vendor]: ["recVA"], [FX.R.unit]: "$/boat/half-day", [FX.R.cur]: 900, [FX.R.eff]: "2026-01-01", ["fldw9PSxujfzQ7uwi"]: ["recACTD"] } },
+    { id: "recQ2", fields: { [FX.R.key]: "alpha_boat_snorkel_cap", [FX.R.cat]: "Boats", [FX.R.vendor]: ["recVA"], [FX.R.unit]: "passengers", [FX.R.num]: 15, [FX.R.eff]: "2026-01-01" } },
+    { id: "recQ3", fields: { [FX.R.key]: "delta_dives_snorkel_pp_2027", [FX.R.cat]: "Boats", [FX.R.vendor]: ["recVD"], [FX.R.unit]: "$/person", [FX.R.cur]: 80, [FX.R.eff]: "2027-01-01" } },
+    { id: "recQ4", fields: { [FX.R.key]: "bravo_boat_halfday", [FX.R.cat]: "Boats", [FX.R.vendor]: ["recVB"], [FX.R.unit]: "$/boat/half-day", [FX.R.cur]: 800, [FX.R.eff]: "2026-01-01" } }] });
+  const opt = V.options(x, "snorkel", "2027-05-01");
+  ok(x.byId.recQ1.slot === "snorkel" && x.byId.recQ2.slot === "capacity" && x.byId.recQ2.svc === "snorkel", "per-boat: a charter linked only to Boat Dive is still the snorkel charter; '_snorkel_cap' is a capacity record");
+  ok(ids(opt.find(o => o.id === "recVA|boat").rates) === "recQ1,recQ2", "per-boat: the option links the charter and the capacity");
+  let q = V.plan(bk({ [F.pricingRates]: ["recQ3"] }), x, { choices: { snorkel: "recVA|boat" } });
+  ok(q.links.after.slice().sort().join() === "recQ1,recQ2" && q.warnings.some(w => /no snorkel gear rate is linked/i.test(w)), "per-boat: switching from per person links charter and capacity and warns about gear");
+  q = V.plan(bk({ [F.pricingRates]: ["recQ1", "recQ2"] }), x, { choices: { snorkel: "recVB|boat" } });
+  ok(q.links.after.join() === "recQ4" && q.warnings.some(w => /price this charter at 0/.test(w)), "per-boat: the old vendor's capacity is removed and a vendor without capacity is warned about");
+}
 const fakeP = { isReady: () => true, R: { uplift: 0.05 }, snorkelVendor: PR.snorkelVendor };
 const inp = { students: 20, chaps: 5, staff: 0, trips: 2, acts: "Boat Snorkel" };
 const bb = B(["recR8", "recR10", "recR9"], { [F.total]: 10000, [F.vendorAuto]: 1800 });
